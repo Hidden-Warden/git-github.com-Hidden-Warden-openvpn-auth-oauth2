@@ -1,0 +1,38 @@
+package google
+
+import (
+	"context"
+	"errors"
+
+	"github.com/jkroepke/openvpn-auth-oauth2/internal/oauth2/idtoken"
+	"github.com/jkroepke/openvpn-auth-oauth2/internal/oauth2/types"
+	"github.com/jkroepke/openvpn-auth-oauth2/internal/state"
+)
+
+func (p Provider) CheckUser(
+	ctx context.Context,
+	session state.State,
+	userData types.UserInfo,
+	tokens idtoken.IDToken,
+) error {
+	if len(p.Conf.OAuth2.Validate.Groups) > 0 {
+		userData.Groups = make([]string, 0)
+
+		if tokens.AccessToken == "" {
+			return errors.New("access token is empty")
+		}
+
+		for _, group := range p.Conf.OAuth2.Validate.Groups {
+			isMember, err := p.checkGroupMembership(ctx, group, userData, tokens)
+			if err != nil {
+				return err
+			}
+
+			if isMember {
+				userData.Groups = append(userData.Groups, group)
+			}
+		}
+	}
+
+	return p.Provider.CheckUser(ctx, session, userData, tokens) //nolint:wrapcheck
+}
